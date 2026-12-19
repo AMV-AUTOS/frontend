@@ -4,7 +4,6 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { use } from "react";
-import { notFound } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AppHeader } from "../../../../components/AppHeader";
 import { WalletConnect } from "../../../../components/WalletConnect";
@@ -89,7 +88,6 @@ export default function VaultDetailPage({ params }: { params: Promise<{ id: stri
   const address = useWalletStore(s => s.address);
   const token = useWalletStore(s => s.session);
   const vaultsEnabled = useFlag("vaults");
-  const address = useWalletStore(s => s.address);
   const t = useTranslations("vaults");
   const tDisclosure = useTranslations("vaultDisclosure");
   const { keyFor, complete } = useIdempotencyKey();
@@ -130,22 +128,33 @@ export default function VaultDetailPage({ params }: { params: Promise<{ id: stri
   const [eligibilityStatus, setEligibilityStatus] = useState<EligibilityStatus>({ state: "idle" });
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    setVault(null);
+    setAnalytics(null);
+    setAnalyticsError(null);
+
     fetchVaultDetail(id, token, { enabled: vaultsEnabled })
       .then(v => {
+        if (cancelled) return;
         // A missing vault (404 / null) renders the locale-aware not-found page.
         if (!v) { notFound(); return; }
         setVault(v);
         setLoading(false);
       })
       .catch(e => {
+        if (cancelled) return;
         // 404 → not-found page; 5xx and network failures keep the existing error UI.
         if (e instanceof VaultApiError && e.status === 404) { notFound(); return; }
         setError(e.message);
         setLoading(false);
       });
     fetchVaultAnalytics(id)
-      .then(a => { setAnalytics(a); setAnalyticsError(null); })
-      .catch(e => { setAnalytics(null); setAnalyticsError(e.message); });
+      .then(a => { if (!cancelled) { setAnalytics(a); setAnalyticsError(null); } })
+      .catch(e => { if (!cancelled) { setAnalytics(null); setAnalyticsError(e.message); } });
+
+    return () => { cancelled = true; };
   }, [id, token, vaultsEnabled]);
 
   // Re-evaluate limit staleness while the page stays open.
